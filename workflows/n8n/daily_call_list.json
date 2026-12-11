@@ -1,0 +1,214 @@
+{
+  "name": "GTM Daily Call List",
+  "nodes": [
+    {
+      "id": "11111111-1111-4111-8111-111111111101",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        60
+      ],
+      "parameters": {
+        "content": "## GTM Daily Call List\nRuns every weekday at 07:30, triggers `POST /run` (`dry_run: false`) for the configured client, and posts the top 5 `Call X today because Y` recommendations to Slack.\n\nIf the run returns no accounts or the HTTP request errors, it posts a failure message instead. A few blocked sites are normal and don't stop the list.\n\n**Required n8n environment variables:**\n- `GTM_KIT_URL` (optional, defaults to `http://127.0.0.1:8787`)\n- `SLACK_WEBHOOK_URL` (Slack incoming webhook URL)",
+        "height": 260,
+        "width": 460,
+        "color": 4
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111102",
+      "name": "Weekday 07:30 Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        380
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 7 * * 1-5"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111103",
+      "name": "Set Client",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        380
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "11111111-1111-4111-8111-111111111110",
+              "name": "client",
+              "value": "demo",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111104",
+      "name": "Run GTM Pipeline",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        380
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.GTM_KIT_URL || 'http://127.0.0.1:8787') + '/run' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ client: $json.client, dry_run: false, limit: null }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111105",
+      "name": "IF Run Empty",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "11111111-1111-4111-8111-111111111111",
+              "leftValue": "={{ $json.unique || 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111106",
+      "name": "Post Top 5 to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        380
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: 'Daily Call List (' + $('Set Client').first().json.client + ') \u2014 Top 5:\\n' + ($json.top || []).slice(0, 5).map((item, idx) => (idx + 1) + '. Call ' + (item.name || item.domain) + ' today because ' + item.why_now + ' (score: ' + item.score + ', owner: ' + item.owner + ')').join('\\n') }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "11111111-1111-4111-8111-111111111107",
+      "name": "Post Failure to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        560
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: 'GTM Daily Call List failed for client ' + ($('Set Client').first().json.client || 'demo') + ': ' + ($json.error ? ($json.error.message || JSON.stringify($json.error)) : ('the run returned no accounts (fetch_failed: ' + $json.fetch_failed + ')')) }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Weekday 07:30 Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Client": {
+      "main": [
+        [
+          {
+            "node": "Run GTM Pipeline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run GTM Pipeline": {
+      "main": [
+        [
+          {
+            "node": "IF Run Empty",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Failure to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Run Empty": {
+      "main": [
+        [
+          {
+            "node": "Post Failure to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Post Top 5 to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "active": false
+}

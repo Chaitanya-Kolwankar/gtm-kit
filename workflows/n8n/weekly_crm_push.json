@@ -1,0 +1,103 @@
+{
+  "name": "GTM Weekly CRM Push",
+  "nodes": [
+    {
+      "id": "33333333-3333-4333-8333-333333333301",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        60
+      ],
+      "parameters": {
+        "content": "## GTM Weekly CRM Push\nRuns every Monday at 06:00, calls `POST /run` (`dry_run: false`), and posts a summary (`pushed N accounts to HubSpot`) to Slack.\n\n**How HubSpot sync works:** The pipeline's HubSpot sink performs the CRM upsert during `/run`, so `HUBSPOT_TOKEN` must be set on the **pipeline server side** (not in n8n).\n\n**Required n8n environment variables:**\n- `GTM_KIT_URL` (optional, defaults to `http://127.0.0.1:8787`)\n- `SLACK_WEBHOOK_URL` (Slack incoming webhook URL)",
+        "height": 280,
+        "width": 460,
+        "color": 4
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333302",
+      "name": "Monday 06:00 Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        400
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 6 * * 1"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333303",
+      "name": "Run Pipeline CRM Sync",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        460,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.GTM_KIT_URL || 'http://127.0.0.1:8787') + '/run' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ client: 'demo', dry_run: false, limit: null }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "33333333-3333-4333-8333-333333333304",
+      "name": "Post CRM Summary to Slack",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SLACK_WEBHOOK_URL }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text: 'pushed ' + ($json.unique ?? 0) + ' accounts to HubSpot (briefs_written: ' + ($json.briefs_written ?? 0) + ', fetch_failed: ' + ($json.fetch_failed ?? 0) + ')' }) }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Monday 06:00 Trigger": {
+      "main": [
+        [
+          {
+            "node": "Run Pipeline CRM Sync",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Pipeline CRM Sync": {
+      "main": [
+        [
+          {
+            "node": "Post CRM Summary to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "active": false
+}

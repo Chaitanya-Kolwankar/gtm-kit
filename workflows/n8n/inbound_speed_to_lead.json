@@ -1,0 +1,220 @@
+{
+  "name": "GTM Inbound Speed to Lead",
+  "nodes": [
+    {
+      "id": "22222222-2222-4222-8222-222222222201",
+      "name": "Sticky Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        60
+      ],
+      "parameters": {
+        "content": "## GTM Inbound Speed-to-Lead\nReceives form submissions via `POST /gtm-lead`, normalises `email`, `name`, `company`, and `message`, and forwards them to `POST /lead`.\n\nIf `skipped_reason` is empty, responds with the full scoring/routing JSON. Otherwise, responds with HTTP 200 and the `skipped_reason`.\n\n**Note:** The Slack alert is sent by the GTM pipeline itself during `POST /lead` (no separate Slack node is needed here).\n\n**Required n8n environment variables:**\n- `GTM_KIT_URL` (optional, defaults to `http://127.0.0.1:8787`)",
+        "height": 280,
+        "width": 460,
+        "color": 4
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222202",
+      "name": "Inbound Lead Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        200,
+        400
+      ],
+      "webhookId": "22222222-2222-4222-8222-222222222299",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "gtm-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222203",
+      "name": "Map Lead Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        420,
+        400
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "22222222-2222-4222-8222-222222222210",
+              "name": "email",
+              "value": "={{ $json.body?.email ?? $json.email ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "22222222-2222-4222-8222-222222222211",
+              "name": "name",
+              "value": "={{ $json.body?.name ?? $json.name ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "22222222-2222-4222-8222-222222222212",
+              "name": "company",
+              "value": "={{ $json.body?.company ?? $json.body?.company_domain ?? $json.company ?? $json.company_domain ?? '' }}",
+              "type": "string"
+            },
+            {
+              "id": "22222222-2222-4222-8222-222222222213",
+              "name": "message",
+              "value": "={{ $json.body?.message ?? $json.message ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222204",
+      "name": "Score and Route Lead",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.GTM_KIT_URL || 'http://127.0.0.1:8787') + '/lead' }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ email: $json.email, name: $json.name, company_domain: $json.company || undefined, message: $json.message || undefined }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222205",
+      "name": "IF Skipped Reason Empty",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "22222222-2222-4222-8222-222222222214",
+              "leftValue": "={{ $json.skipped_reason ?? '' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222206",
+      "name": "Respond with Lead Result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "22222222-2222-4222-8222-222222222207",
+      "name": "Respond with Skip Reason",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        500
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ skipped: true, skipped_reason: $json.skipped_reason, domain: $json.domain || null }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Inbound Lead Webhook": {
+      "main": [
+        [
+          {
+            "node": "Map Lead Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Map Lead Fields": {
+      "main": [
+        [
+          {
+            "node": "Score and Route Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score and Route Lead": {
+      "main": [
+        [
+          {
+            "node": "IF Skipped Reason Empty",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "IF Skipped Reason Empty": {
+      "main": [
+        [
+          {
+            "node": "Respond with Lead Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond with Skip Reason",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {},
+  "active": false
+}

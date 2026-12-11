@@ -1,0 +1,98 @@
+{
+  "_help": "Template client config. Copy to configs/<client>.json, fill every field, then run: python run.py batch --client <client>. Keys starting with _ are comments and are dropped on load. Every key below is required unless marked optional.",
+  "client": {"_help": "Optional. Free-form notes about the client; not used by code.", "name": "[client]"},
+  "seller": {
+    "_help": "name: who the AE works for. offer: one line. sells: finishes 'talk to this company about ...' in the why-now prompt. signoff: email sign-off in the brief draft. target_label: how the LLM describes a target company when classifying it.",
+    "name": "[Company]",
+    "offer": "[what the company sells, one line]",
+    "sells": "[the product or service, e.g. 'workflow automation for logistics teams']",
+    "signoff": "[AE name], [Company]",
+    "target_label": "[target company type, e.g. European B2B SaaS company]"
+  },
+  "console": {
+    "_help": "Labels for the offline HTML console. context rows: a problem, a short quote from the source (job post, discovery call, website) and where it is from. notes_intro (optional) is shown above them.",
+    "title": "GTM Console",
+    "subtitle": "[pipeline demo for Company]",
+    "context": [
+      {"problem": "[Problem 1: no single source of truth]", "quote": "[quote about scattered account data]", "source_label": "[job post]"},
+      {"problem": "[Problem 2: reps do not know who to call]", "quote": "[quote about prioritising accounts]", "source_label": "[job post]"},
+      {"problem": "[Problem 3: manual research]", "quote": "[quote about manual AE work]", "source_label": "[job post]"}
+    ],
+    "notes_intro": "[One sentence tying the three problems to the console tabs.]"
+  },
+  "input_csv": "data/[client]_accounts.csv",
+  "industries": {
+    "_help": "One entry per industry the keyword rules can detect (order = priority on ties). keywords: matched in title, description and body text. points + reason: the score rule. regulated: true means a keyword hit in the title or meta description is required (body-only hits go to the LLM fallback). color: unused by the console, kept for forks.",
+    "[industry-a]": {"keywords": ["[keyword]", "[keyword]"], "points": 3, "regulated": true, "reason": "[industry-a: why it matters for the offer]", "color": "blue"},
+    "[industry-b]": {"keywords": ["[keyword]"], "points": 3, "regulated": false, "reason": "[industry-b: why it matters for the offer]", "color": "green"}
+  },
+  "default_industry": {
+    "_help": "Used when no industry rule matches and the LLM fallback is unsure (or mock).",
+    "name": "general", "points": 2, "reason": "B2B company selling to bigger customers"
+  },
+  "page_probe": {
+    "_help": "A public page whose ABSENCE is a buying signal (trust center, API docs, pricing...). link_keywords: URL slugs that count as that page. subdomains and paths are probed directly (a wildcard-subdomain check avoids false positives). short_label is used in tables, e.g. 'No <short_label>'.",
+    "label": "[public page, e.g. trust/security page]",
+    "short_label": "[short page name]",
+    "link_keywords": ["trust", "security"],
+    "subdomains": ["trust", "security"],
+    "paths": ["/security", "/trust"],
+    "points_if_missing": 3,
+    "reason_if_missing": "[why a missing page is a buying signal]"
+  },
+  "geo": {
+    "_help": "core_countries: ISO-2 codes of the home market; any other known country gets other_points. {country} in other_reason is replaced by the ISO code.",
+    "core_countries": ["DE", "AT", "CH"],
+    "core_label": "[Core market]",
+    "core_points": 2,
+    "core_reason": "[Core market], the client's core market",
+    "other_points": 1,
+    "other_reason": "other market ({country})"
+  },
+  "careers": {
+    "_help": "Hiring signal. link_keywords: a homepage link whose path or text contains one of these is treated as the careers page. fallback_paths are tried if none is found. keywords: roles or terms on the careers page that show the need for the offer. A match sets hiring_signal=1.",
+    "link_keywords": ["career", "jobs", "karriere"],
+    "fallback_paths": ["/careers", "/jobs"],
+    "keywords": ["[role or term]", "[role or term]"]
+  },
+  "scoring": {
+    "_help": "Points and reasons for the non-industry rules. Negative points are allowed.",
+    "fetch_error_points": -1,
+    "fetch_error_reason": "homepage blocked; less data",
+    "hiring_signal_points": 5,
+    "hiring_signal_reason": "hiring for roles that signal need"
+  },
+  "routing": {
+    "_help": "mode country_map: country_map {ISO-2: owner}; '*' is the catch-all for any known country not listed; no country -> fallback_owner. mode round_robin: owners [..], picked by a stable hash of the domain.",
+    "mode": "country_map",
+    "country_map": {"DE": "[Rep A]", "AT": "[Rep A]", "CH": "[Rep A]", "*": "[Rep B]"},
+    "owners": ["[Rep A]", "[Rep B]"],
+    "fallback_owner": "Unassigned"
+  },
+  "enrichment": {
+    "_help": "providers run in this order and only fill fields that are still empty. Choose from homepage, hunter, apollo, mock. hunter and apollo are skipped unless HUNTER_API_KEY / APOLLO_API_KEY is set; mock adds a clearly fake contact (remove it for real runs). title_keywords (optional) steers which contact is picked. fields (optional) overrides the coverage list.",
+    "providers": ["homepage", "hunter", "apollo", "mock"],
+    "title_keywords": ["head", "chief", "cto"]
+  },
+  "brief": {
+    "_help": "offer_items: the closed list the LLM may pick from (frameworks, products, use cases). offer_items_label: how briefs name them. context: one line describing the offer for the prompt. extra_rules: extra instruction sentence(s).",
+    "offer_items": ["[Item A]", "[Item B]", "[Item C]"],
+    "offer_items_label": "Likely fit",
+    "context": "[what the company sells, with the list of items]",
+    "extra_rules": "Say something 'may' apply to them unless the facts say it does."
+  },
+  "top_n_briefs": 5,
+  "metrics": {
+    "_help": "manual_minutes_per_account: how long one account takes by hand (research + CRM entry). Drives the hours-saved estimate.",
+    "manual_minutes_per_account": 15
+  },
+  "sinks": {
+    "_help": "Enable what the client needs. File sinks always write CSVs under out/<client>/. slack and crm_hubspot only POST with --live and a key in .env; otherwise they write payloads/<sink>.json. crm_hubspot.properties maps score/why_now/brief_url to HubSpot company property names that must already exist.",
+    "call_list_csv": {"enabled": true},
+    "clay_csv": {"enabled": false},
+    "sequencer_csv": {"enabled": false},
+    "slack": {"enabled": false, "top_n": 5},
+    "crm_hubspot": {"enabled": false, "max_accounts": 25, "brief_base_url": "",
+                    "properties": {"score": "gtm_score", "why_now": "gtm_why_now", "brief_url": "gtm_brief_url"}}
+  }
+}
