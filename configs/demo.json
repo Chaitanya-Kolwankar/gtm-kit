@@ -219,6 +219,25 @@
   "metrics": {
     "manual_minutes_per_account": 15
   },
+  "feedback": {
+    "_help": "Feedback loop and brief checks (all optional; defaults live in gtm_kit/feedback/settings.py). min_sample: contacted accounts a reason needs before it is judged. lift: verdict thresholds (scale at/above, keep at/above, else fix or kill). clamp: range a suggested weight may move (x current). benchmarks: rule-of-thumb health lines. banned_words: hype words a brief must not use. email_max_words: first-email length limit. allowed_terms: extra names the brief check accepts.",
+    "min_sample": 5,
+    "lift": {"scale": 1.3, "keep": 0.8},
+    "clamp": {"min": 0.5, "max": 2.0},
+    "benchmarks": {
+      "reply_rate_revise": 0.03,
+      "reply_rate_pause": 0.01,
+      "meeting_to_opportunity_low": 0.4,
+      "meeting_to_opportunity_high": 0.6
+    },
+    "banned_words": [
+      "revolutionary", "game-changing", "game changer", "cutting-edge", "world-class", "best-in-class",
+      "state-of-the-art", "seamless", "supercharge", "skyrocket", "unlock", "synergy", "guaranteed",
+      "perfect", "ideal", "innovative"
+    ],
+    "email_max_words": 180,
+    "allowed_terms": []
+  },
   "sinks": {
     "call_list_csv": {
       "enabled": true

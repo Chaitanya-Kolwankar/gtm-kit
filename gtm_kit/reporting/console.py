@@ -1,4 +1,4 @@
-"""Offline single-file HTML console: Context, Setup, Run, Call list, Briefs.
+"""Offline single-file HTML console: Context, Setup, Run, Call list, Briefs, Feedback.
 
 Everything is escaped (website text is untrusted), nothing is fetched at view time, and labels come
 from the client config, so it works as a Loom prop for any build. Open out/<client>/console.html.
@@ -6,7 +6,10 @@ from the client config, so it works as a Loom prop for any build. Open out/<clie
 from __future__ import annotations
 
 import html
+import json
 from pathlib import Path
+
+from gtm_kit.research.brief_check import issues_of
 
 CSS = """
 :root{--bg:#0f1115;--card:#171a21;--line:#2a2f3a;--tx:#e8eaf0;--mut:#9aa3b2;--acc:#6aa8ff;--ok:#4ade80;--warn:#fbbf24;--bad:#f87171}
@@ -23,6 +26,7 @@ table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:7px 9px;
 th{color:var(--mut);font-weight:500;font-size:12px}.pill{padding:1px 8px;border-radius:99px;font-size:12px;border:1px solid var(--line)}
 .ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.mut{color:var(--mut)}q{color:var(--tx)}
 details{margin:0 0 10px}summary{cursor:pointer;padding:8px 0}pre{white-space:pre-wrap;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px}
+.banner{background:#3b2a05;border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:10px 14px;margin:0 0 12px;font-weight:600}
 .bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;min-width:120px}.bar i{display:block;height:100%;background:var(--acc)}
 """
 JS = """
@@ -110,7 +114,7 @@ def _call_list(cfg, accounts) -> str:
     label = cfg["page_probe"]["short_label"]
     rows = ""
     for i, a in enumerate(accounts, 1):
-        link = f'<a href="{e(a["brief_path"])}">brief</a>' if a.get("brief_path") else ""
+        link = (f'<a href="{e(a["brief_path"])}">brief</a> {_check_badge(a)}' if a.get("brief_path") else "")
         sig = (f'<span class="ok">yes</span> <span class="mut">{e(a.get("signal_text"))}</span>'
                if a.get("hiring_signal") else '<span class="mut">no</span>')
         rows += (f'<tr><td>{i}</td><td><b>{e(a.get("name") or a["domain"])}</b><br><span class="mut">{e(a["domain"])}</span></td>'
@@ -120,6 +124,19 @@ def _call_list(cfg, accounts) -> str:
                  f'<span class="mut">{e(a.get("score_reasons"))}</span></details></td><td>{link}</td></tr>')
     return (f'<div class="card"><table><tr><th>#</th><th>account</th><th>score</th><th>owner</th><th>hiring signal</th>'
             f'<th>country</th><th>{e(label)}</th><th>why now</th><th></th></tr>{rows}</table></div>')
+
+
+def _check_badge(a) -> str:
+    st = a.get("brief_check_status")
+    if st == "fail":
+        return '<span class="pill warn">needs review</span>'
+    return '<span class="pill ok">checked</span>' if st == "pass" else ""
+
+
+def _check_issues(a) -> str:
+    items = issues_of(a)
+    return ('<div class="card warn"><b>Brief check problems</b><ul>' + "".join(f"<li>{e(i)}</li>" for i in items)
+            + "</ul></div>") if a.get("brief_check_status") == "fail" and items else ""
 
 
 def _briefs(cfg, accounts) -> str:
@@ -132,14 +149,74 @@ def _briefs(cfg, accounts) -> str:
             text = (cfg.out_dir / p).read_text(encoding="utf-8")
         except OSError:
             continue
-        out += f'<details><summary><b>{e(a.get("name") or a["domain"])}</b> <span class="mut">score {e(a.get("score"))}</span></summary><pre>{e(text)}</pre></details>'
+        out += (f'<details><summary><b>{e(a.get("name") or a["domain"])}</b> '
+                f'<span class="mut">score {e(a.get("score"))}</span> {_check_badge(a)}</summary>'
+                f'{_check_issues(a)}<pre>{e(text)}</pre></details>')
     return out or '<p class="mut">No briefs in this run (use an LLM provider and do not pass --no-llm).</p>'
 
 
-def build(cfg, accounts: list[dict], m: dict) -> Path:
+def _pct(v) -> str:
+    return "-" if v is None else f"{round(100 * v)}%"
+
+
+def _group_table(title, rows, label_key="key") -> str:
+    body = "".join(
+        f'<tr><td>{e(g.get("label") or g[label_key])}</td><td>{g["n"]}</td><td>{g["replied"]}</td><td>{g["meetings"]}</td>'
+        f'<td>{_pct(g["meeting_rate"])}</td><td>{e(g["lift"] if g["lift"] is not None else "-")}</td>'
+        f'<td class="{ {"scale": "ok", "keep": "ok", "fix": "warn", "kill": "bad"}.get(g["verdict"], "mut") }">{e(g["verdict"])}</td></tr>'
+        for g in rows) or '<tr><td class="mut">no data</td></tr>'
+    return (f'<h3>{e(title)}</h3><div class="card"><table><tr><th>{e(title.split()[-1])}</th><th>contacted</th>'
+            f'<th>replied+</th><th>meeting+</th><th>meeting rate</th><th>lift</th><th>verdict</th></tr>{body}</table></div>')
+
+
+def _feedback(rep, m) -> str:
+    """The Feedback tab: funnel, per-reason verdicts, suggested weights, benchmarks. Offline, escaped."""
+    pv = rep["brief_prompt_versions"] if rep else []
+    prompts = "".join(f'<tr><td>{e(p["version"])}</td><td>{p["passed"]}/{p["checked"]}</td><td>{_pct(p["pass_rate"])}</td></tr>'
+                      for p in pv)
+    checks = (f'<h3>AI output checks</h3><div class="card"><table><tr><th>brief prompt version</th><th>passed</th>'
+              f'<th>pass rate</th></tr>{prompts}</table><p class="mut">Failed briefs are marked "needs review"; '
+              f'they never block a run.</p></div>') if prompts else ""
+    if not rep:
+        return ('<p class="mut">No outcomes logged yet. Log what happens to accounts (<code>run.py outcome</code>, '
+                '<code>outcomes-import</code>, <code>POST /outcome</code>) and run <code>run.py report</code>. '
+                'For a demo, <code>run.py simulate-outcomes</code> writes clearly labelled fake data.</p>' + checks)
+    r = rep["rows"]
+    banner = (f'<div class="banner">SIMULATED OUTCOMES: these {r["simulated"]} rows are fake demo data '
+              f'(source=simulated). Do not act on this report.</div>') if rep["simulated"] else ""
+    note = (f'<p class="mut">{r["ignored_simulated"]} simulated SIMULATED OUTCOMES rows ignored because real outcomes exist.</p>'
+            if r["ignored_simulated"] else "")
+    f = rep["funnel"]
+    tiles = "".join(_tile(k, f[k]) for k in ("contacted", "replied", "meeting", "opportunity", "won"))
+    tiles += _tile("lost", f["lost"]) + _tile("no response", f["no_response"])
+    sug = "".join(f'<tr><td>{e(s["label"])}</td><td>{e(s["current"])}</td>'
+                  f'<td class="{"warn" if s["changed"] else "mut"}">{e(s["suggested"])}</td><td class="mut">{e(s["why"])}</td></tr>'
+                  for s in rep["suggestions"]) or '<tr><td class="mut" colspan="4">none: no reason has enough sample yet</td></tr>'
+    bench = "".join(f'<li>{e(b["name"])}: <b>{_pct(b["value"])}</b>, {e(b["status"])} '
+                    f'<span class="mut">({e(b["note"])})</span></li>' for b in rep["benchmarks"]) or '<li class="mut">not enough data</li>'
+    return (banner + note + f'<div class="tiles">{tiles}</div>'
+            + f'<p class="mut">Accounts analysed: {rep["overall"]["n"]} &middot; overall meeting rate '
+              f'{_pct(rep["overall"]["meeting_rate"])} &middot; reasons with fewer than {rep["settings"]["min_sample"]} '
+              f'contacted accounts are not judged &middot; generated {e(rep["generated_at"])}</p>'
+            + _group_table("By score reason", rep["by_reason"], "id") + _group_table("By owner", rep["by_owner"])
+            + _group_table("By score band", rep["by_band"])
+            + f'<h3>Suggested weights (not applied)</h3><div class="card"><table><tr><th>rule</th><th>current</th>'
+              f'<th>suggested</th><th>why</th></tr>{sug}</table><p class="mut">Review by hand; '
+              f'<code>run.py report --apply</code> writes configs/&lt;client&gt;.suggested.json and never edits the main config.</p></div>'
+            + f'<h3>Benchmarks</h3><div class="card"><ul>{bench}</ul><p class="mut">Rules of thumb, not statistics.</p></div>'
+            + checks)
+
+
+def build(cfg, accounts: list[dict], m: dict, report: dict | None = None) -> Path:
     c = cfg["console"]
-    tabs = ["Context", "Setup", "Run", "Call list", "Briefs"]
-    bodies = [_context(cfg), _setup(cfg, m), _run(m), _call_list(cfg, accounts), _briefs(cfg, accounts)]
+    if report is None:  # fall back to the last report on disk (e.g. after a refresh)
+        try:
+            report = json.loads((cfg.out_dir / "signal_report.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            report = None
+    tabs = ["Context", "Setup", "Run", "Call list", "Briefs", "Feedback"]
+    bodies = [_context(cfg), _setup(cfg, m), _run(m), _call_list(cfg, accounts), _briefs(cfg, accounts),
+              _feedback(report, m)]
     nav = "".join(f"<button>{i} {t}</button>" for i, t in enumerate(tabs, 1))
     secs = "".join(f"<section>{b}</section>" for b in bodies)
     doc = (f'<!doctype html><html lang="en"><meta charset="utf-8"><title>{e(c["title"])}</title><style>{CSS}</style>'

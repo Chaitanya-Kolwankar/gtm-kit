@@ -7,7 +7,7 @@ from gtm_kit.sinks import result, write_csv, write_payload
 
 COLUMNS = ["rank", "domain", "name", "country", "industry", "has_page", "hiring_signal", "signal_text",
            "owner", "score", "score_reasons", "why_now", "contact_name", "contact_title", "contact_email",
-           "brief", "fetch_error"]
+           "brief", "brief_status", "fetch_error"]
 
 
 def rows(accounts: list[dict]) -> list[list]:
@@ -15,6 +15,7 @@ def rows(accounts: list[dict]) -> list[list]:
              a.get("has_page"), a.get("hiring_signal"), a.get("signal_text") or "", a.get("owner"),
              a.get("score"), a.get("score_reasons"), a.get("why_now"), a.get("contact_name") or "",
              a.get("contact_title") or "", a.get("contact_email") or "", a.get("brief_path") or "",
+             {"fail": "needs review", "pass": "checked"}.get(a.get("brief_check_status"), ""),
              a.get("fetch_error") or ""] for i, a in enumerate(accounts, 1)]
 
 

@@ -100,7 +100,7 @@ def _mock_value(schema: dict, key: str = "value") -> Any:
         return 1
     if key == "proposal_draft":
         return ("Hi {first name},\n\n[mock LLM] This is a deterministic placeholder email so the pipeline "
-                "runs without an API key. Set LLM_PROVIDER and a free key to get a real draft.\n\nBest")
+                "runs without an API key. Set LLM_PROVIDER and a free key to get a real draft.\n\nBest,\n[AE name]")
     return f"[mock LLM] placeholder for {key}"
 
 

@@ -4,6 +4,7 @@ import os
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -15,7 +16,8 @@ from gtm_kit.core import http as web
 from gtm_kit.core.config import load_client
 from gtm_kit.inbound.server import make_handler
 from gtm_kit.inbound.triage import process_lead
-from gtm_kit.pipeline import run_batch
+from gtm_kit.feedback import outcomes, signal_report
+from gtm_kit.pipeline import refresh_console, run_batch
 
 FIX = Path(__file__).parent / "fixtures"
 
@@ -60,6 +62,9 @@ class E2ETests(unittest.TestCase):
         self.assertEqual(m["fetch_failed"], 0)
         self.assertGreaterEqual(m["hiring_signals"], 1)
         self.assertEqual(m["briefs_written"], 3)
+        self.assertEqual((m["briefs_checked"], m["brief_check_pass_rate"]), (3, 1.0))  # mock briefs are clean
+        self.assertEqual(m["outcomes"]["total"], 0)
+        self.assertFalse((self.cfg.out_dir / "signal_report.md").exists())  # no outcomes, no report
         self.assertEqual(m["llm"]["provider"], "mock")
         out = self.cfg.out_dir
         for f in ("console.html", "metrics.json", "clay_import.csv", "sequencer_import.csv",
@@ -104,6 +109,35 @@ class E2ETests(unittest.TestCase):
                                      headers={"Content-Type": "application/json"})
         self.assertEqual(json.load(urllib.request.urlopen(req, timeout=30))["domain"], "betapay.example")
 
+        # POST /outcome logs a row; a bad stage is a 400, not a crash
+        req = urllib.request.Request(f"{base}/outcome", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"domain": "https://www.betapay.example/x", "stage": "meeting",
+                                                      "note": "from webhook"}).encode())
+        self.assertEqual(json.load(urllib.request.urlopen(req, timeout=10)),
+                         {"ok": True, "domain": "betapay.example", "stage": "meeting"})
+        bad = urllib.request.Request(f"{base}/outcome", headers={"Content-Type": "application/json"},
+                                     data=json.dumps({"domain": "betapay.example", "stage": "dinner"}).encode())
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(bad, timeout=10)
+        self.assertEqual(ctx.exception.code, 400)
+        ctx.exception.close()
+
+        # feedback loop: simulate -> report -> console. Real rows exist (the POST), so remove them first.
+        conn = db.connect(self.cfg.db_path)
+        conn.execute("DELETE FROM outcomes")
+        conn.commit()
+        outcomes.simulate(conn, 42)
+        rep = signal_report.run(self.cfg, conn)
+        conn.close()
+        self.assertTrue(rep["simulated"])
+        self.assertTrue((out / "signal_report.md").exists() and (out / "signal_report.json").exists())
+        refresh_console(self.cfg)
+        page = (out / "console.html").read_text(encoding="utf-8")
+        self.assertIn("Feedback</button>", page)
+        self.assertIn("SIMULATED OUTCOMES", page)
+        self.assertNotIn("http://", page.replace("http://127.0.0.1", ""))  # offline: no external resources
+
 
 if __name__ == "__main__":
     unittest.main()
+

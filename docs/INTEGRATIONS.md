@@ -95,6 +95,7 @@ Env vars: `LLM_PROVIDER` (`mock` | `gemini` | `groq` | `openrouter`), `LLM_MODEL
   - `GET /health` — returns server health status.
   - `POST /run` — body `{"client":"demo","dry_run":true,"limit":3}`; returns batch summary JSON (`rows_in`, `duplicates_removed`, `unique`, `fetch_ok`, `fetch_failed`, `hiring_signals`, `briefs_written`, `elapsed_s`, `sinks[]`, `top[]`).
   - `POST /lead` — body `{"email","name","company_domain"?}`; returns `{"domain","score","owner","why_now","alerted","time_to_alert_ms"}` (or `skipped: true` with `skipped_reason` for free-mail addresses; `skipped_reason` is `""` for scored leads). `POST /run` returns the run summary; its `top` list has `domain`, `name`, `score`, `owner`, `why_now`.
+  - `POST /outcome` — body `{"domain","stage","note"?,"client"?}`; stage is one of `contacted, replied, meeting, opportunity, won, lost, no_response`. Returns `{"ok":true,"domain","stage"}`, or HTTP 400 `{"ok":false,"error"}` for a bad stage. Feeds the signal report ([FEEDBACK.md](FEEDBACK.md)). A HubSpot deal-stage webhook (or an n8n node watching deal stage changes) can call this endpoint with the deal's company domain and a mapped stage; that glue is not built here.
 - Docker note: n8n in Docker targets the host via `host.docker.internal`, but `gtm-kit` binds `127.0.0.1` only. Run n8n with host networking (`--network host`) or use an SSH/port-forward to reach `127.0.0.1:8787`.
 - Limits: Self-hosted n8n is free; n8n Cloud has execution limits (check current limits).
 - Verify: `curl -s http://127.0.0.1:8787/health`

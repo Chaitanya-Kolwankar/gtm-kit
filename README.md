@@ -31,7 +31,10 @@ Checklist from [docs/GTM_RESEARCH.md](docs/GTM_RESEARCH.md) section 2 (M = must 
 | Contacts and emails | N | `enrich/hunter.py`, `apollo.py` (stubs, key-gated), `mock.py` |
 | Sequencer handoff | N | `sinks/sequencer_csv.py` (CSV only, nothing is sent) |
 | Clay | N | `sinks/clay_csv.py` import file, see [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) |
-| Reporting | N | offline HTML console |
+| Feedback loop / outcomes | M | `feedback/outcomes.py`: log contacted > replied > meeting > opportunity > won (CLI, CSV, `POST /outcome`), score snapshot at contact |
+| Signal report + suggested weights | M | `feedback/signal_report.py`: lift per reason / owner / band, verdicts, suggested weights (never auto-applied), see [docs/FEEDBACK.md](docs/FEEDBACK.md) |
+| AI output checks | M | `research/brief_check.py`: briefs checked against their source text, "needs review" flag, prompt version stored |
+| Reporting | N | offline HTML console (incl. Feedback tab) |
 | Deliverability, dashboards | N | not built; describe them |
 
 ## Quickstart (no keys)
@@ -46,9 +49,19 @@ venv/bin/python -m unittest                        # offline, uses local fixture
 ```
 
 Output lands in `out/<client>/`: `console.html`, `call_list_<date>.csv`, `clay_import.csv`,
-`sequencer_import.csv`, `metrics.json`, `briefs/*.md`, `payloads/*.json` (what Slack and HubSpot would receive),
+`sequencer_import.csv`, `metrics.json`, `signal_report.md/json` (once outcomes exist), `briefs/*.md`, `payloads/*.json` (what Slack and HubSpot would receive),
 `run.log`. The `demo` config is a fictional EU security-compliance vendor; the 20 demo domains are public
 companies used as pretend accounts.
+
+Feedback loop (details in [docs/FEEDBACK.md](docs/FEEDBACK.md)):
+
+```bash
+venv/bin/python run.py outcome --client demo --domain candis.io --stage meeting --note "booked via reply"
+venv/bin/python run.py outcomes-import --client demo --csv outcomes.csv   # domain,stage,at?,note?
+venv/bin/python run.py simulate-outcomes --client demo                    # FAKE data, labelled, demo only
+venv/bin/python run.py report --client demo [--apply]                     # lift per reason, suggested weights
+venv/bin/python run.py check-briefs --client demo [--no-llm]              # brief vs source text
+```
 
 Options: `--limit N`, `--no-llm` (template why-now, no briefs), `--dry-run` (default) or `--live`.
 Serve the API: `venv/bin/python run.py serve --client demo` (binds 127.0.0.1, port from `PORT`, default 8787).
@@ -70,7 +83,7 @@ record the Loom. Design notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Layout
 
 ```
-run.py                     CLI: batch | inbound | serve
+run.py                     CLI: batch | inbound | serve | outcome | outcomes-import | simulate-outcomes | report | check-briefs
 configs/                   <client>.json (demo.json working example, template.json documented)
 data/                      input CSVs (demo_accounts.csv); SQLite files are git-ignored
 gtm_kit/
@@ -78,13 +91,14 @@ gtm_kit/
   sources/                 csv_in, homepage, page_probe, careers
   enrich/                  base, waterfall, homepage, mock, hunter, apollo
   score/                   rules, why_now, routing
-  research/                brief
+  research/                brief, brief_check
+  feedback/                outcomes, signal_report, commands, settings
   sinks/                   call_list_csv, clay_csv, sequencer_csv, slack, crm_hubspot
   inbound/                 triage, server
   reporting/               metrics, console
   pipeline.py              run_batch: the stages in order
 tests/                     unittest + fixture HTML (offline)
-docs/                      GTM_RESEARCH, ARCHITECTURE, NEW_BUILD, INTEGRATIONS
+docs/                      GTM_RESEARCH, ARCHITECTURE, NEW_BUILD, INTEGRATIONS, FEEDBACK
 workflows/n8n/             n8n workflow exports that call the HTTP API
 out/                       generated, git-ignored
 ```

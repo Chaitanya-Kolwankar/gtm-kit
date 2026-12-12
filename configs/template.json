@@ -86,6 +86,17 @@
     "_help": "manual_minutes_per_account: how long one account takes by hand (research + CRM entry). Drives the hours-saved estimate.",
     "manual_minutes_per_account": 15
   },
+  "feedback": {
+    "_help": "Optional. Feedback loop and brief checks. min_sample: contacted accounts a reason needs before it is judged (else 'too few to judge'). lift: verdict thresholds (scale at/above scale, keep at/above keep, below that fix or kill). clamp: range a suggested weight may move, as a multiple of the current weight. benchmarks: rule-of-thumb lines (reply rate under revise = revise the message, under pause = pause; meeting to opportunity healthy between low and high). banned_words: hype words a brief must not use. email_max_words: first-email length limit. allowed_terms: extra names the brief check should accept. required_placeholders (optional): strings the email must keep; default is the first [bracket] in seller.signoff.",
+    "min_sample": 5,
+    "lift": {"scale": 1.3, "keep": 0.8},
+    "clamp": {"min": 0.5, "max": 2.0},
+    "benchmarks": {"reply_rate_revise": 0.03, "reply_rate_pause": 0.01,
+                   "meeting_to_opportunity_low": 0.4, "meeting_to_opportunity_high": 0.6},
+    "banned_words": ["revolutionary", "game-changing", "cutting-edge", "world-class", "seamless", "unlock", "synergy", "guaranteed"],
+    "email_max_words": 180,
+    "allowed_terms": []
+  },
   "sinks": {
     "_help": "Enable what the client needs. File sinks always write CSVs under out/<client>/. slack and crm_hubspot only POST with --live and a key in .env; otherwise they write payloads/<sink>.json. crm_hubspot.properties maps score/why_now/brief_url to HubSpot company property names that must already exist.",
     "call_list_csv": {"enabled": true},

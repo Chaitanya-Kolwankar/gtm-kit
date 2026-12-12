@@ -51,6 +51,10 @@ def compute(cfg, accounts: list[dict], ctx: dict) -> dict:
         "provider_fills": by_provider,
         "briefs_requested": ctx["briefs"].get("requested", 0),
         "briefs_written": ctx["briefs"].get("written", 0),
+        "briefs_checked": ctx.get("brief_checks", {}).get("checked", 0),
+        "briefs_need_review": ctx.get("brief_checks", {}).get("failed", 0),
+        "brief_check_pass_rate": ctx.get("brief_checks", {}).get("pass_rate"),
+        "outcomes": ctx.get("outcomes") or {"total": 0, "simulated": 0, "real": 0, "by_stage": {}},
         "elapsed_s": round(elapsed, 1),
         "seconds_per_account": round(elapsed / processed, 1) if processed else None,
         "manual_minutes_per_account": baseline_min,
@@ -77,7 +81,9 @@ def write(cfg, m: dict) -> None:
 
 
 def one_line(m: dict) -> str:
+    bc = m.get("brief_check_pass_rate")
+    chk = f"brief check pass {round(100 * bc)}% ({m['briefs_checked']}) / " if bc is not None else ""
     return (f"rows {m['rows_in']} / duplicates {m['duplicates_removed']} / unique {m['unique']} / "
             f"fetch ok {m['fetch_ok']} failed {m['fetch_failed']} / hiring signals {m['hiring_signals']} / "
-            f"briefs {m['briefs_written']} / {m['elapsed_s']}s ({m['seconds_per_account']}s per account) / "
+            f"briefs {m['briefs_written']} / {chk}{m['elapsed_s']}s ({m['seconds_per_account']}s per account) / "
             f"~{m['hours_saved']}h saved vs manual")

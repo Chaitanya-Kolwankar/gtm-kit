@@ -1,4 +1,4 @@
-"""SQLite account table: one row per domain, upserts only, columns added by a schema list.
+"""SQLite account table (one row per domain, upserts only) plus the outcomes log; columns added by a schema list.
 
 To add a column to every future database, append it to COLUMNS. `init_db` runs ALTER TABLE for
 any column an older database file is missing, so there is no migration script to maintain.
@@ -19,6 +19,15 @@ COLUMNS: list[tuple[str, str]] = [
     ("enrich_sources", "TEXT"),
     ("score", "INTEGER"), ("score_reasons", "TEXT"), ("why_now", "TEXT"), ("scored_at", "TEXT"),
     ("owner", "TEXT"), ("brief_path", "TEXT"), ("updated_at", "TEXT"),
+    # source text the brief is checked against (homepage text, max 20k chars) and the check result
+    ("source_text", "TEXT"), ("brief_prompt_version", "TEXT"),
+    ("brief_check_status", "TEXT"), ("brief_check_issues", "TEXT"), ("brief_checked_at", "TEXT"),
+]
+# Feedback: one row per thing that happened to an account. score_at_contact / reasons_at_contact
+# are the account's score and score_reasons copied at insert time, so analysis uses what the rep saw.
+OUTCOME_COLUMNS: list[tuple[str, str]] = [
+    ("domain", "TEXT"), ("stage", "TEXT"), ("at", "TEXT"), ("note", "TEXT"), ("source", "TEXT"),
+    ("score_at_contact", "INTEGER"), ("reasons_at_contact", "TEXT"),
 ]
 COLUMN_NAMES = [c for c, _ in COLUMNS]
 
@@ -38,6 +47,12 @@ def init_db(conn: sqlite3.Connection) -> None:
     for col, typ in COLUMNS:
         if col not in have:
             conn.execute(f"ALTER TABLE accounts ADD COLUMN {col} {typ}")
+    conn.execute("CREATE TABLE IF NOT EXISTS outcomes (id INTEGER PRIMARY KEY AUTOINCREMENT)")
+    have = {r["name"] for r in conn.execute("PRAGMA table_info(outcomes)")}
+    for col, typ in OUTCOME_COLUMNS:
+        if col not in have:
+            conn.execute(f"ALTER TABLE outcomes ADD COLUMN {col} {typ}")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_outcomes_domain ON outcomes(domain)")
     conn.commit()
 
 

@@ -18,7 +18,8 @@ from gtm_kit.core import log as logsetup
 from gtm_kit.core.config import Config, load_client
 from gtm_kit.enrich import waterfall
 from gtm_kit.reporting import console, metrics
-from gtm_kit.research import brief
+from gtm_kit.feedback import outcomes, signal_report
+from gtm_kit.research import brief, brief_check
 from gtm_kit.score import routing, rules, why_now
 from gtm_kit.sinks import run_all
 from gtm_kit.sources import careers, csv_in, homepage, page_probe
@@ -36,6 +37,7 @@ def process_account(cfg: Config, domain: str, raw: str, use_llm: bool = True, so
     acct: dict = {"domain": domain, "input_raw": raw, "source": source, "fetched_at": now, **(preset or {})}
     h = homepage.fetch(domain)
     acct["final_url"], acct["fetch_error"], acct["_page"] = h["final_url"], h["error"], h["page"]
+    acct["source_text"] = (h["page"]["text"] or "")[:20000] if h["page"] else None  # brief check source
     links = h["page"]["links"] if h["page"] else []
     if h["page"] is not None:
         acct.update(page_probe.probe(cfg, domain, links))
@@ -128,6 +130,12 @@ def run_batch(client: str | Config, dry_run: bool = True, limit: int | None = No
                 {"requested": 0, "written": 0, "skipped": 0}, timings)
     ranked = db.ranked(conn, domains)
 
+    # 3b. check briefs against their source (marks "needs review", never blocks)
+    fresh = [a for a in ranked if a["domain"] in set(br.get("domains", []))]  # briefs written in this run
+    bc = _stage("brief_check", lambda: brief_check.run(cfg, conn, fresh, use_llm),
+                {"checked": 0, "passed": 0, "failed": 0, "pass_rate": None}, timings)
+    ranked = db.ranked(conn, domains)
+
     # 4. sinks
     sinks = _stage("sinks", lambda: run_all(cfg, ranked, dry_run), [], timings)
 
@@ -137,10 +145,38 @@ def run_batch(client: str | Config, dry_run: bool = True, limit: int | None = No
         "rows_in": ing["rows_in"], "unique": ing["unique"], "processed": len(domains), "traces": traces,
         "failed_domains": failed_domains, "briefs": br, "llm": llm_stats, "elapsed_s": elapsed,
         "stages": timings, "sinks": sinks, "dry_run": dry_run, "use_llm": use_llm,
-        "providers": cfg["enrichment"]["providers"]})
+        "providers": cfg["enrichment"]["providers"], "brief_checks": bc,
+        "outcomes": _stage("outcomes", lambda: outcomes.summary(conn), None, timings)})
     _stage("metrics", lambda: metrics.write(cfg, m), None, timings)
-    path = _stage("console", lambda: console.build(cfg, ranked, m), None, timings)
+    rep = _stage("signal_report", lambda: signal_report.run(cfg, conn), None, timings)  # only if outcomes exist
+    path = _stage("console", lambda: console.build(cfg, ranked, m, rep), None, timings)
     m["console"] = str(path) if path else None
     log.info("=== SUMMARY === %s", metrics.one_line(m))
     conn.close()
     return m
+
+
+def refresh_console(cfg: Config) -> str | None:
+    """Rebuild console.html from the database and the last metrics.json (after outcomes or brief checks change)."""
+    try:
+        m = json.loads((cfg.out_dir / "metrics.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        log.warning("no metrics.json yet; run `batch` first to build the console")
+        return None
+    conn = db.connect(cfg.db_path)
+    try:
+        domains = [d for d, _ in csv_in.load(cfg.input_csv_path)[0]] if cfg.input_csv_path.exists() else None
+        ranked = db.ranked(conn, domains)
+        m["brief_check_pass_rate"] = _pass_rate(ranked)
+        m["outcomes"] = outcomes.summary(conn)
+        rep = signal_report.run(cfg, conn)
+        path = console.build(cfg, ranked, m, rep)
+        metrics.write(cfg, m)
+        return str(path)
+    finally:
+        conn.close()
+
+
+def _pass_rate(accounts: list[dict]) -> float | None:
+    checked = [a for a in accounts if a.get("brief_check_status")]
+    return round(sum(a["brief_check_status"] == "pass" for a in checked) / len(checked), 3) if checked else None

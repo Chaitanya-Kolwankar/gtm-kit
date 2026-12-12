@@ -10,6 +10,8 @@ import logging
 from datetime import date
 
 log = logging.getLogger(__name__)
+# Bump when PROMPT changes; stored with each brief so check pass rates can be compared across versions.
+PROMPT_VERSION = "v1"
 REQUIRED_KEYS = ["likely_items", "reasoning", "talking_points", "proposal_draft"]
 PROMPT = (
     "You are preparing a {seller} account executive ({context}) for a call. Use ONLY the facts below; "
@@ -103,7 +105,7 @@ def write_brief(cfg, a: dict, b: dict) -> str:
         "## Proposal draft", b["proposal_draft"], "",
         "---",
         "Facts used: homepage fetch, page probe, careers page and the score rules. No CRM data.",
-        f"Generated: {date.today().isoformat()}", "",
+        f"Generated: {date.today().isoformat()} (prompt {PROMPT_VERSION})", "",
     ]
     (out / f"{a['domain']}.md").write_text("\n".join(md), encoding="utf-8")
     return f"briefs/{a['domain']}.md"
@@ -112,7 +114,7 @@ def write_brief(cfg, a: dict, b: dict) -> str:
 def run_briefs(cfg, conn, ranked: list[dict], top_n: int, use_llm: bool = True) -> dict:
     """Write briefs for the top N ranked accounts; store brief_path. Never raises."""
     from gtm_kit.core import db
-    summary = {"requested": 0, "written": 0, "skipped": 0}
+    summary = {"requested": 0, "written": 0, "skipped": 0, "domains": []}
     if not use_llm:
         log.info("briefs skipped (--no-llm)")
         return summary
@@ -126,9 +128,13 @@ def run_briefs(cfg, conn, ranked: list[dict], top_n: int, use_llm: bool = True) 
                 log.warning("%s: brief skipped", a["domain"])
                 continue
             rel = write_brief(cfg, a, b)
-            db.upsert(conn, a["domain"], {"brief_path": rel})
-            a["brief_path"] = rel
+            db.upsert(conn, a["domain"], {"brief_path": rel, "brief_prompt_version": PROMPT_VERSION,
+                                          "brief_check_status": None, "brief_check_issues": None,
+                                          "brief_checked_at": None})
+            a["brief_path"], a["brief_prompt_version"] = rel, PROMPT_VERSION
+            a["brief_check_status"] = a["brief_check_issues"] = None
             summary["written"] += 1
+            summary["domains"].append(a["domain"])
         except Exception as e:
             summary["skipped"] += 1
             log.warning("%s: brief failed: %s", a["domain"], e)

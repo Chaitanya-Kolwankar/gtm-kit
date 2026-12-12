@@ -4,6 +4,11 @@
     python run.py batch   --client demo [--dry-run|--live] [--limit N] [--no-llm]
     python run.py inbound --client demo --lead '{"email":"jane@candis.io","name":"Jane"}'
     python run.py serve   --client demo [--live] [--port 8787]
+    python run.py outcome --client demo --domain x.com --stage meeting [--note ".."]
+    python run.py outcomes-import --client demo --csv path.csv
+    python run.py simulate-outcomes --client demo [--seed 42]        (fake demo data, labelled)
+    python run.py report  --client demo [--apply]                    (weekly signal report)
+    python run.py check-briefs --client demo [--no-llm]
 
 Dry-run is the default: Slack and CRM payloads are written to out/<client>/payloads/ and nothing is
 sent. Pass --live to actually POST (needs SLACK_WEBHOOK_URL / HUBSPOT_TOKEN in .env).
@@ -34,7 +39,24 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--lead", required=True, help='JSON: {"email","name","company_domain"?,"message"?}')
     s = sub.add_parser("serve", parents=[common], help="start the HTTP API (POST /lead, POST /run, GET /health)")
     s.add_argument("--port", type=int, help="default: PORT env or 8787")
+    fb = argparse.ArgumentParser(add_help=False)
+    fb.add_argument("--client", default="demo", help="config name in configs/ (default: demo)")
+    o = sub.add_parser("outcome", parents=[fb], help="log what happened to one account")
+    o.add_argument("--domain", required=True)
+    o.add_argument("--stage", required=True, help="contacted|replied|meeting|opportunity|won|lost|no_response")
+    o.add_argument("--note", default="")
+    oi = sub.add_parser("outcomes-import", parents=[fb], help="import outcomes from a CSV (domain,stage,at?,note?)")
+    oi.add_argument("--csv", required=True)
+    so = sub.add_parser("simulate-outcomes", parents=[fb], help="write labelled FAKE outcomes (demo only)")
+    so.add_argument("--seed", type=int, default=42)
+    r = sub.add_parser("report", parents=[fb], help="weekly signal report: lift per reason, suggested weights")
+    r.add_argument("--apply", action="store_true", help="write configs/<client>.suggested.json (main config untouched)")
+    cb = sub.add_parser("check-briefs", parents=[fb], help="check written briefs against their source text")
+    cb.add_argument("--no-llm", action="store_true", help="deterministic checks only")
     return ap
+
+
+FEEDBACK_CMDS = {"outcome", "outcomes-import", "simulate-outcomes", "report", "check-briefs"}
 
 
 def main(argv=None) -> int:
@@ -48,6 +70,9 @@ def main(argv=None) -> int:
         print(f"config error: {e}", file=sys.stderr)
         return 2
     logsetup.setup(cfg.out_dir)
+    if args.cmd in FEEDBACK_CMDS:
+        from gtm_kit.feedback.commands import run as run_feedback
+        return run_feedback(args, cfg)
     dry_run = not args.live
     use_llm = not args.no_llm
     if args.cmd == "batch":
