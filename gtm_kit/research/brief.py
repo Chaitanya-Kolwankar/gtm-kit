@@ -75,24 +75,45 @@ def build_prompt(cfg, a: dict) -> str:
         score=a.get("score"), reasons=a.get("score_reasons"), why_now=a.get("why_now"))
 
 
+def style_problems(cfg, data: dict) -> str | None:
+    """Rule breaks worth one regeneration: a banned word, or the email not ending with the signoff."""
+    text = " ".join([data.get("reasoning", ""), *data.get("talking_points", []), data.get("proposal_draft", "")]).lower()
+    banned = [w for w in settings.get(cfg)["banned_words"] if w.lower() in text]
+    probs = []
+    if banned:
+        probs.append(f"it uses banned words ({', '.join(banned)}); rephrase without them")
+    signoff = cfg["seller"]["signoff"]
+    if signoff and signoff not in data.get("proposal_draft", ""):
+        probs.append(f"the email must end with exactly '{signoff}'")
+    return "; ".join(probs) or None
+
+
 def get_brief(cfg, a: dict) -> dict | None:
-    """Ask once, validate, retry once with the error appended. None means skip."""
+    """Ask once, validate, retry once with the error appended. None means skip.
+
+    A structurally valid brief that only breaks a style rule (banned word, missing signoff) is regenerated
+    once; if the retry still breaks it, the better-formed answer is kept and the brief check flags it."""
     from gtm_kit.core.llm import LLMError, ask
     prompt = build_prompt(cfg, a)
+    fallback = None
     for attempt in (1, 2):
         try:
             data = json.loads(ask(prompt, json_schema=schema(cfg), timeout_s=60))
             err = validate(cfg, data)
         except LLMError as e:
             log.warning("%s: brief LLM failed: %s", a["domain"], e)
-            return None
+            return fallback
         except ValueError as e:
             err = f"invalid JSON: {e}"
         if err is None:
-            return data
-        log.warning("%s: brief invalid (attempt %d): %s", a["domain"], attempt, err)
-        prompt = build_prompt(cfg, a) + f"\n\nYour previous answer was invalid: {err}. Fix it and return valid JSON only."
-    return None
+            style = style_problems(cfg, data)
+            if style is None:
+                return data
+            fallback = data
+            err = style
+        log.warning("%s: brief needs another try (attempt %d): %s", a["domain"], attempt, err)
+        prompt = build_prompt(cfg, a) + f"\n\nYour previous answer had a problem: {err}. Fix it and return valid JSON only."
+    return fallback
 
 
 def write_brief(cfg, a: dict, b: dict) -> str:

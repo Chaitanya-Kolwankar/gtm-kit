@@ -148,9 +148,11 @@ def llm_check(cfg, a: dict, brief: dict) -> list[str]:
               "who it serves, its hiring) and say whether the SOURCE supports each. A paraphrase counts as "
               "supported (supported=true) if the source states or clearly implies the same thing; evidence = a "
               "short quote from the source, or '' if none. Do NOT list general statements about regulations, "
-              "frameworks or the market, opinions, questions, or the sales pitch itself. "
+              "frameworks or the market, opinions, questions, or the sales pitch itself, and do NOT list statements "
+              "hedged as an inference ('likely', 'may', 'probably', 'could', 'if'). "
               "Return JSON {claims:[{text, supported, evidence}]}.\n\n"
-              f"SOURCE:\n{source_corpus(a)[:6000]}\n\nBRIEF:\n{brief['reasoning']}\n"
+              f"SOURCE:\n{source_corpus(a)[:6000]}\n\nBRIEF (talking points and email; the reasoning section is "
+              "labelled inference and is not checked here):\n"
               + "\n".join(brief["talking_points"]) + f"\n{brief['proposal_draft']}")
     try:
         data = json.loads(ask(prompt, json_schema=schema, timeout_s=60))

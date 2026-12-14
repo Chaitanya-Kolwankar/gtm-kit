@@ -1,4 +1,5 @@
 """Brief check: deterministic layer (unsupported numbers and names, banned words, placeholder, length)."""
+import json
 import unittest
 
 from gtm_kit.core.config import load_client
@@ -106,3 +107,35 @@ class PromptAndCareersTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _demo_cfg():
+    return load_client("demo")
+
+
+class StyleRetryTest(unittest.TestCase):
+    """A brief with a banned word or no signoff is regenerated once; a clean retry is kept."""
+
+    def test_regenerates_once_on_banned_word(self):
+        from unittest import mock
+        from gtm_kit.research import brief
+        cfg = _demo_cfg()
+        signoff = cfg["seller"]["signoff"]
+        good = {"likely_items": cfg["brief"]["offer_items"][:1], "reasoning": "r", "talking_points": ["a", "b", "c"],
+                "proposal_draft": f"Hi {{first name}},\nShort note.\n{signoff}"}
+        bad = dict(good, proposal_draft=f"Hi {{first name}},\nLet us unlock growth.\n{signoff}")
+        replies = iter([json.dumps(bad), json.dumps(good)])
+        with mock.patch("gtm_kit.core.llm.ask", side_effect=lambda *a, **k: next(replies)):
+            out = brief.get_brief(cfg, {"domain": "x.com", "name": "X"})
+        self.assertEqual(out["proposal_draft"], good["proposal_draft"])
+
+    def test_keeps_answer_when_retry_still_breaks_rule(self):
+        from unittest import mock
+        from gtm_kit.research import brief
+        cfg = _demo_cfg()
+        signoff = cfg["seller"]["signoff"]
+        bad = {"likely_items": cfg["brief"]["offer_items"][:1], "reasoning": "r", "talking_points": ["a", "b", "c"],
+               "proposal_draft": f"Hi {{first name}},\nunlock it.\n{signoff}"}
+        with mock.patch("gtm_kit.core.llm.ask", return_value=json.dumps(bad)):
+            out = brief.get_brief(cfg, {"domain": "x.com", "name": "X"})
+        self.assertIsNotNone(out)
