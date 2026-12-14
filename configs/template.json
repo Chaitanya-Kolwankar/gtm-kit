@@ -64,10 +64,11 @@
     "other_reason": "other market ({country})"
   },
   "careers": {
-    "_help": "Hiring signal. link_keywords: a homepage link whose path or text contains one of these is treated as the careers page. fallback_paths are tried if none is found. keywords: roles or terms on the careers page that show the need for the offer. A match sets hiring_signal=1.",
+    "_help": "Hiring signal. link_keywords: a homepage link whose path or text contains one of these is treated as the careers page. fallback_paths are tried if none is found. keywords: roles or terms on the careers page that show the need for the offer. Prefer phrases (e.g. 'compliance manager') over bare words. exclude: a keyword match within 40 characters of one of these phrases is ignored (default: labor law, labour law, tax compliance, legal). A match sets hiring_signal=1.",
     "link_keywords": ["career", "jobs", "karriere"],
     "fallback_paths": ["/careers", "/jobs"],
-    "keywords": ["[role or term]", "[role or term]"]
+    "keywords": ["[role or term]", "[role or term]"],
+    "exclude": ["labor law", "labour law", "tax compliance", "legal"]
   },
   "scoring": {
     "_help": "Points and reasons for the non-industry rules. Negative points are allowed.",
@@ -101,7 +102,7 @@
     "manual_minutes_per_account": 15
   },
   "feedback": {
-    "_help": "Optional. Feedback loop and brief checks. min_sample: contacted accounts a reason needs before it is judged (else 'too few to judge'). lift: verdict thresholds (scale at/above scale, keep at/above keep, below that fix or kill). clamp: range a suggested weight may move, as a multiple of the current weight. benchmarks: rule-of-thumb lines (reply rate under revise = revise the message, under pause = pause; meeting to opportunity healthy between low and high). banned_words: hype words a brief must not use. email_max_words: first-email length limit. allowed_terms: extra names the brief check should accept. required_placeholders (optional): strings the email must keep; default is the first [bracket] in seller.signoff.",
+    "_help": "Optional. Feedback loop and brief checks. min_sample: contacted accounts a reason needs before it is judged (else 'too few to judge'). lift: verdict thresholds (scale at/above scale, keep at/above keep, below that fix or kill). clamp: range a suggested weight may move, as a multiple of the current weight. benchmarks: rule-of-thumb lines (reply rate under revise = revise the message, under pause = pause; meeting to opportunity healthy between low and high). banned_words: hype words a brief must not use. email_max_words: first-email length limit. allowed_terms: extra names the brief check should accept (built-in stoplist already covers countries, regions, job titles, frameworks, months). max_unsupported_claims: the LLM claim check only marks a brief 'needs review' when MORE than this many claims are unsupported (default 1). banned_words are also passed into the brief and why-now prompts. required_placeholders (optional): strings the email must keep; default is the first [bracket] in seller.signoff.",
     "min_sample": 5,
     "lift": {"scale": 1.3, "keep": 0.8},
     "clamp": {"min": 0.5, "max": 2.0},
@@ -109,6 +110,7 @@
                    "meeting_to_opportunity_low": 0.4, "meeting_to_opportunity_high": 0.6},
     "banned_words": ["revolutionary", "game-changing", "cutting-edge", "world-class", "seamless", "unlock", "synergy", "guaranteed"],
     "email_max_words": 180,
+    "max_unsupported_claims": 1,
     "allowed_terms": []
   },
   "sinks": {

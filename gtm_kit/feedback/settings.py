@@ -12,6 +12,7 @@ DEFAULTS: dict = {
                      "unlock", "synergy", "guaranteed", "perfect", "ideal", "innovative"],
     "email_max_words": 180,
     "check_names": True,
+    "max_unsupported_claims": 1,
     "allowed_terms": [],
 }
 

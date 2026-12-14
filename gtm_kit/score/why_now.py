@@ -16,10 +16,12 @@ def make(cfg, acct: dict, reasons: list[str], use_llm: bool = True) -> tuple[str
     if use_llm:
         try:
             from gtm_kit.core.llm import LLMError, ask
+            from gtm_kit.feedback import settings
+            banned = ", ".join(settings.get(cfg)["banned_words"])
             prompt = (
                 "Write ONE sentence (max 30 words) a BDR can say on a cold call to explain why now is a "
                 f"good time to talk to this company about {cfg['seller']['sells']}. "
-                "Write it in English, plain and specific, no hype words like 'perfect' or 'ideal'. "
+                f"Write it in English, plain and specific, do not use these words: {banned}. "
                 "Use ONLY the facts below. Do not invent numbers, customers, news or funding.\n"
                 f"Name: {acct.get('name')}\nDescription: {acct.get('description')}\n"
                 f"Industry: {acct.get('industry_guess')}\nCountry: {acct.get('country_guess')}\n"

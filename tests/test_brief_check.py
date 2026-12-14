@@ -58,6 +58,51 @@ class BriefCheckTests(unittest.TestCase):
                  "proposal_draft": llm._mock_value({"type": "string"}, "proposal_draft")}
         self.assertEqual(brief_check.deterministic(self.cfg, ACCT, brief), [])
 
+    def test_stoplist_words_do_not_fire(self):
+        p = self.check(
+            reasoning="Acme Security serves German OEM and Tier 1 suppliers across Europe and Germany.",
+            talking_points=["As an Account Executive I see DACH and Nordics fintech in March", "Hiring a CISO", "NIS2 may apply"])
+        self.assertEqual([x for x in p if x.startswith("name not")], [])
+
+    def test_invented_person_name_still_fails(self):
+        p = self.check(reasoning="We spoke with Laura Meyer about the German market.")
+        self.assertIn("name not in source: Laura Meyer", p)
+
+    def test_unsupported_claim_threshold(self):
+        from unittest import mock
+        claims = ["unsupported claim: a"]
+        with mock.patch.object(brief_check, "llm_check", return_value=claims), \
+                mock.patch("gtm_kit.core.llm.is_mock", return_value=False), \
+                mock.patch.object(brief_check, "load_brief", return_value=make()):
+            self.assertEqual(brief_check.check_one(self.cfg, ACCT)["status"], "pass")
+        with mock.patch.object(brief_check, "llm_check", return_value=claims * 2), \
+                mock.patch("gtm_kit.core.llm.is_mock", return_value=False), \
+                mock.patch.object(brief_check, "load_brief", return_value=make()):
+            self.assertEqual(brief_check.check_one(self.cfg, ACCT)["status"], "fail")
+
+
+class PromptAndCareersTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cfg = load_client("demo")
+
+    def test_brief_prompt_has_placeholders_banned_words_and_no_contact(self):
+        from gtm_kit.research import brief
+        a = dict(ACCT, contact_name="Laura Meyer (mock)", contact_email="x.mock@y.invalid")
+        prompt = brief.build_prompt(self.cfg, a)
+        self.assertIn("Hi {first name},", prompt)
+        self.assertIn(self.cfg["seller"]["signoff"], prompt)
+        self.assertIn("unlock", prompt)
+        self.assertNotIn("Laura", prompt)
+        self.assertNotIn("mock", prompt)
+
+    def test_careers_exclude_and_phrases(self):
+        from gtm_kit.sources import careers
+        legal = "<html><body><li>Labor Law & Compliance Counsel</li></body></html>"
+        self.assertIsNone(careers._match(self.cfg, legal))
+        good = "<html><body><li>Security Compliance Specialist</li></body></html>"
+        self.assertIn("security compliance", careers._match(self.cfg, good).lower())
+
 
 if __name__ == "__main__":
     unittest.main()

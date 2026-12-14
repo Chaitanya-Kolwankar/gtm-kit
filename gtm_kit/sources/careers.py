@@ -18,6 +18,17 @@ from gtm_kit.core import http as web
 log = logging.getLogger(__name__)
 
 
+DEFAULT_EXCLUDE = ["labor law", "labour law", "tax compliance", "legal"]
+
+
+def _hit(text: str, kw: str, exclude: list[str]):
+    """Yield True for each whole-phrase match of kw not sitting next to an excluded phrase (e.g. 'Labor Law')."""
+    for m in re.finditer(rf"(?<!\w){re.escape(kw)}(?!\w)", text, re.I):
+        window = text[max(0, m.start() - 40):m.end() + 40].lower()
+        if not any(e in window for e in exclude):
+            yield True
+
+
 def _candidates(cfg, domain: str, links: list[tuple[str, str]]) -> list[str]:
     conf = cfg["careers"]
     kws = [k.lower() for k in conf["link_keywords"]]
@@ -42,8 +53,9 @@ def _match(cfg, html: str) -> str | None:
     for t in soup(["script", "style", "noscript"]):
         t.decompose()
     text = soup.get_text(" ", strip=True)
+    exclude = [e.lower() for e in cfg.get("careers.exclude", DEFAULT_EXCLUDE)]
     for kw in cfg["careers"]["keywords"]:
-        if re.search(rf"(?<!\w){re.escape(kw)}(?!\w)", text, re.I):
+        if any(_hit(text, kw, exclude)):
             title = ""
             for el in soup.find_all(["h1", "h2", "h3", "h4", "a", "li"]):
                 s = el.get_text(" ", strip=True)

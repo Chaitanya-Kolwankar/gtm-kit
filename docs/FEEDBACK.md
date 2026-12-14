@@ -48,9 +48,9 @@ the homepage text stored at fetch time (`source_text`, max 20k chars) plus the a
 - Deterministic: banned hype words (`feedback.banned_words`), every number and every capitalised name or acronym must
   be in the source or be an allowed term (offer items, seller name, `feedback.allowed_terms`), first email under
   `feedback.email_max_words`, the sign-off placeholder (the first `[...]` in `seller.signoff`, e.g. `[AE name]`) present.
-  The name check is a heuristic and can false-positive; add the term to `allowed_terms`.
-- Optional LLM: lists the brief's claims and flags unsupported ones. Skipped with `--no-llm` and on the mock provider.
+  The name check ignores a built-in stoplist (countries, nationalities, regions, job titles, business terms, frameworks, months), the config's industries, offer items and `allowed_terms`, and each sentence's first word; add any remaining false positive to `allowed_terms`.
+- Optional LLM: lists the brief's claims and flags unsupported claims about the target company only (paraphrase counts as supported). A brief needs review only if more than `feedback.max_unsupported_claims` (default 1) are unsupported. Skipped with `--no-llm` and on the mock provider.
 
 Failed briefs are marked `needs review` in the call list CSV (`brief_status`) and the console; the run is never blocked.
 Each brief stores `PROMPT_VERSION` (in `research/brief.py`), so the report shows the pass rate per prompt version.
-Bump the constant whenever you edit the prompt.
+Bump the constant whenever you edit the prompt. The brief and why-now prompts are given `feedback.banned_words` as words to avoid; careers matching supports `careers.exclude` (default: labor law, legal...).

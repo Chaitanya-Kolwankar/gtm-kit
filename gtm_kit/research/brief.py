@@ -9,16 +9,21 @@ import json
 import logging
 from datetime import date
 
+from gtm_kit.feedback import settings
+
 log = logging.getLogger(__name__)
 # Bump when PROMPT changes; stored with each brief so check pass rates can be compared across versions.
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 REQUIRED_KEYS = ["likely_items", "reasoning", "talking_points", "proposal_draft"]
 PROMPT = (
     "You are preparing a {seller} account executive ({context}) for a call. Use ONLY the facts below; "
     "do not invent prices, customers, news, funding or headcount. Return JSON with: "
     "likely_items (the {label} that apply, from the allowed list), reasoning (why these {label}, 2-3 sentences), "
     "talking_points (exactly 3 strings), proposal_draft (a short first email from a {seller} AE, "
-    "120-180 words, no prices; open with 'Hi {{first name}},' and sign off as '{signoff}'). "
+    "120-180 words, no prices). The email must start with exactly the greeting 'Hi {{first name}},' "
+    "(literally, including the braces; never a person's name) and its last line must be exactly '{signoff}' "
+    "(keep the square brackets). Never use a person's name anywhere. "
+    "Do not use these words: {banned}. "
     "{extra} Write everything in English.\n"
     "Company: {name} ({domain})\nDescription: {description}\n"
     "Industry: {industry}\nCountry: {country}\nPublic {page}: {has_page}\n"
@@ -63,7 +68,7 @@ def build_prompt(cfg, a: dict) -> str:
     b, s = cfg["brief"], cfg["seller"]
     return PROMPT.format(
         seller=s["name"], context=b["context"], label=b["offer_items_label"].lower(),
-        signoff=s["signoff"], extra=b["extra_rules"], name=a.get("name"), domain=a["domain"],
+        signoff=s["signoff"], banned=", ".join(settings.get(cfg)["banned_words"]), extra=b["extra_rules"], name=a.get("name"), domain=a["domain"],
         description=a.get("description"), industry=a.get("industry_guess"), country=a.get("country_guess"),
         page=cfg["page_probe"]["short_label"], has_page="yes" if a.get("has_page") else "no",
         signal=a.get("signal_text") if a.get("hiring_signal") else "none found",
