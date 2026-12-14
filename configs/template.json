@@ -10,19 +10,33 @@
     "target_label": "[target company type, e.g. European B2B SaaS company]"
   },
   "console": {
-    "_help": "Labels for the offline HTML console. context rows: a problem, a short quote from the source (job post, discovery call, website) and where it is from. notes_intro (optional) is shown above them.",
+    "_help": "Header of the offline HTML dashboard (out/<client>/console.html).",
     "title": "GTM Console",
-    "subtitle": "[pipeline demo for Company]",
-    "context": [
-      {"problem": "[Problem 1: no single source of truth]", "quote": "[quote about scattered account data]", "source_label": "[job post]"},
-      {"problem": "[Problem 2: reps do not know who to call]", "quote": "[quote about prioritising accounts]", "source_label": "[job post]"},
-      {"problem": "[Problem 3: manual research]", "quote": "[quote about manual AE work]", "source_label": "[job post]"}
+    "subtitle": "[pipeline demo for Company]"
+  },
+  "dashboard": {
+    "_help": "Optional. mode: 'pitch' (default) is clean and customer-facing: no file paths, timings or provider/model names except a small 'AI: <provider>' pill. 'ops' adds paths, timings, enrichment fills, raw reason strings and sink details for your own debugging.",
+    "mode": "pitch"
+  },
+  "story": {
+    "_help": "All dashboard copy comes from here (optional keys fall back to generic text). problems: what the client struggles with; quote and source are optional (job post, discovery call, website). Each problem maps to a view: 1st to Run, 2nd to Call list, 3rd to Briefs (override with view: run|list|briefs and answer: 'text'). intro: one line above the problems. spec: the one-sentence spec. next_steps: the first-30-days list. signoff: a closing line on the Context view.",
+    "intro": "[One sentence tying the problems to the dashboard views.]",
+    "problems": [
+      {"title": "[Problem 1: no single source of truth]", "quote": "[quote about scattered account data]", "source": "[job post]"},
+      {"title": "[Problem 2: reps do not know who to call]", "quote": "[quote about prioritising accounts]", "source": "[job post]"},
+      {"title": "[Problem 3: manual research]", "quote": "[quote about manual AE work]", "source": "[job post]"}
     ],
-    "notes_intro": "[One sentence tying the three problems to the console tabs.]"
+    "spec": "[When X comes in, the system does Y, so Z.]",
+    "next_steps": [
+      {"title": "[CRM sync]", "text": "[what it adds]"},
+      {"title": "[Live signals]", "text": "[what it adds]"},
+      {"title": "[Alerts and routing]", "text": "[what it adds]"}
+    ],
+    "signoff": "[Optional closing line, e.g. what the data in this demo is.]"
   },
   "input_csv": "data/[client]_accounts.csv",
   "industries": {
-    "_help": "One entry per industry the keyword rules can detect (order = priority on ties). keywords: matched in title, description and body text. points + reason: the score rule. regulated: true means a keyword hit in the title or meta description is required (body-only hits go to the LLM fallback). color: unused by the console, kept for forks.",
+    "_help": "One entry per industry the keyword rules can detect (order = priority on ties). keywords: matched in title, description and body text. points + reason: the score rule. regulated: true means a keyword hit in the title or meta description is required (body-only hits go to the LLM fallback). color: pill colour in the dashboard (blue, green, amber or red; optional).",
     "[industry-a]": {"keywords": ["[keyword]", "[keyword]"], "points": 3, "regulated": true, "reason": "[industry-a: why it matters for the offer]", "color": "blue"},
     "[industry-b]": {"keywords": ["[keyword]"], "points": 3, "regulated": false, "reason": "[industry-b: why it matters for the offer]", "color": "green"}
   },

@@ -5,3 +5,6 @@ __pycache__/
 data/*.db
 out/
 configs/*.suggested.json
+build/
+*.egg-info/
+dist/

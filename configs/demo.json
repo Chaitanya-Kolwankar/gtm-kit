@@ -12,25 +12,38 @@
   },
   "console": {
     "title": "GTM Console",
-    "subtitle": "GTM kit demo - example client: EU security-compliance vendor",
-    "context": [
+    "subtitle": "GTM kit demo - example client: EU security-compliance vendor"
+  },
+  "dashboard": {
+    "mode": "pitch"
+  },
+  "story": {
+    "intro": "These are the three problems most outbound teams run into. Each one maps to a view: one account table, a ranked call list with reasons, and research briefs.",
+    "problems": [
       {
-        "problem": "No single source of truth for accounts",
+        "title": "No single source of truth for accounts",
         "quote": "Account data sits in spreadsheets, CRM exports and inboxes, so every rep works from a different list.",
-        "source_label": "typical outbound setup"
+        "source": "typical outbound setup"
       },
       {
-        "problem": "Reps don't know who to call today, or why",
+        "title": "Reps don't know who to call today, or why",
         "quote": "Lists are long and unranked, so reps pick accounts by gut feel and can't say why now.",
-        "source_label": "typical outbound setup"
+        "source": "typical outbound setup"
       },
       {
-        "problem": "Research and first emails are done by hand",
+        "title": "Research and first emails are done by hand",
         "quote": "Every account needs website research and a tailored first email before anyone can reach out.",
-        "source_label": "typical outbound setup"
+        "source": "typical outbound setup"
       }
     ],
-    "notes_intro": "These are the three problems most outbound teams run into. Each one maps to a view: one account table, a ranked call list with reasons, and research briefs."
+    "spec": "When a list of target companies comes in, the system cleans them into one account table, scores them with a reason, and preps research for the best ones, so reps know who to call today and why.",
+    "next_steps": [
+      {"title": "CRM sync", "text": "Push score, why-now and the brief link into CRM company properties (dedupe on domain)."},
+      {"title": "Live signals", "text": "Hiring signals from careers pages today; add funding and expansion news next."},
+      {"title": "Alerts and routing", "text": "Route each account to the right rep and send the daily list to Slack."},
+      {"title": "Feedback loop", "text": "Log what happens to every account and re-weight the score each week from what booked meetings."}
+    ],
+    "signoff": "Demo data: public companies standing in for a CRM."
   },
   "input_csv": "data/demo_accounts.csv",
   "industries": {

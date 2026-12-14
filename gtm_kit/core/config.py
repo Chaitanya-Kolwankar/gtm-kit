@@ -12,13 +12,13 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT_ENV = "GTM_KIT_ROOT"
 ENRICH_PROVIDERS = ["homepage", "mock", "hunter", "apollo"]
 SINK_NAMES = ["call_list_csv", "clay_csv", "sequencer_csv", "slack", "crm_hubspot"]
 
 REQUIRED = [
     "seller.name", "seller.offer", "seller.sells", "seller.signoff", "seller.target_label",
-    "console.title", "console.subtitle", "console.context",
+    "console.title", "console.subtitle",
     "input_csv", "industries", "default_industry.name", "default_industry.points",
     "default_industry.reason",
     "page_probe.label", "page_probe.short_label", "page_probe.link_keywords", "page_probe.subdomains",
@@ -75,6 +75,10 @@ class Config:
         return self.data[key]
 
     @property
+    def dashboard_mode(self) -> str:
+        return self.get("dashboard.mode", "pitch")
+
+    @property
     def out_dir(self) -> Path:
         return self.data_root / "out" / self.name
 
@@ -104,18 +108,39 @@ class Config:
         return f"{points:+d}" if isinstance(points, int) else f"{points:+g}"
 
 
-def load_env() -> None:
-    """Read <repo>/.env if present. Variables already set in the shell win."""
-    load_dotenv(ROOT / ".env", override=False)
+def project_root(root=None) -> Path:
+    """The project folder holding configs/, data/ and out/: the argument, else $GTM_KIT_ROOT, else the cwd.
+
+    Never relative to the installed package, so the kit works as a pip dependency of another project.
+    """
+    return Path(root or os.environ.get(ROOT_ENV) or Path.cwd()).expanduser().resolve()
+
+
+def load_env(root=None) -> None:
+    """Read <project root>/.env if present. Variables already set in the shell win."""
+    load_dotenv(project_root(root) / ".env", override=False)
 
 
 def load_client(name: str, root: Path | None = None, data_root: Path | None = None) -> Config:
-    """Load and validate configs/<name>.json. data_root moves out/ and data/*.db (used by tests)."""
-    load_env()
-    root = Path(root or ROOT)
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", name or ""):
-        raise ConfigError(f"invalid client name {name!r} (use letters, digits, - and _)")
-    path = root / "configs" / f"{name}.json"
+    """Load and validate configs/<name>.json (or, if `name` is a path to a .json file, that file).
+
+    root: the project folder (default: $GTM_KIT_ROOT or the cwd). data_root moves out/ and data/*.db.
+    """
+    root = project_root(root)
+    load_env(root)
+    if name and (str(name).endswith(".json") or os.sep in str(name) or "/" in str(name)):
+        path = Path(name).expanduser()
+        if not path.is_absolute():
+            path = root / path
+        name = path.stem
+        if not path.exists():
+            raise ConfigError(f"config file not found: {path}")
+    else:
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", name or ""):
+            raise ConfigError(f"invalid client name {name!r} (use letters, digits, - and _)")
+        path = root / "configs" / f"{name}.json"
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+", name or ""):
+        raise ConfigError(f"invalid client name {name!r} (use letters, digits, - . and _)")
     if not path.exists():
         have = sorted(p.stem for p in (root / "configs").glob("*.json"))
         raise ConfigError(f"client {name!r} not found at {path}. Available: {have}")
@@ -132,7 +157,7 @@ def load_client(name: str, root: Path | None = None, data_root: Path | None = No
     if missing:
         raise ConfigError(f"{path.name} is missing required keys: {', '.join(missing)}")
     _validate(path.name, data)
-    return Config(name, data, root, data_root or root)
+    return Config(name, data, root, project_root(data_root) if data_root else root)
 
 
 def _validate(fname: str, d: dict) -> None:
@@ -145,12 +170,15 @@ def _validate(fname: str, d: dict) -> None:
         for k in ("keywords", "points", "reason", "regulated"):
             if k not in cfg:
                 bad(f"industries.{ind} is missing {k!r}")
-    if not d["console"]["context"]:
-        bad("console.context needs at least one row")
-    for i, row in enumerate(d["console"]["context"]):
-        for k in ("problem", "quote", "source_label"):
-            if k not in row:
-                bad(f"console.context[{i}] is missing {k!r}")
+    dash = d.get("dashboard", {})
+    if dash.get("mode", "pitch") not in ("pitch", "ops"):
+        bad("dashboard.mode must be 'pitch' or 'ops'")
+    for i, row in enumerate(d.get("story", {}).get("problems", [])):
+        if not isinstance(row, dict) or not row.get("title"):
+            bad(f"story.problems[{i}] needs a 'title' (and optionally 'quote', 'source')")
+    for i, row in enumerate(d.get("story", {}).get("next_steps", [])):
+        if not isinstance(row, dict) or not row.get("title"):
+            bad(f"story.next_steps[{i}] needs a 'title' (and optionally 'text')")
     if not d["brief"]["offer_items"]:
         bad("brief.offer_items must not be empty")
     mode = d["routing"]["mode"]

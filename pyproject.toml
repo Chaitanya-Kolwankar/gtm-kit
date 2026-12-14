@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gtm-kit"
+version = "0.2.0"
+description = "Config-driven GTM engineering kit: ingest, enrich, score, research briefs, sinks and an offline dashboard."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { file = "LICENSE" }
+dependencies = [
+    "requests",
+    "beautifulsoup4",
+    "python-dotenv",
+    "google-genai",
+]
+
+[project.scripts]
+gtm-kit = "gtm_kit.cli:main"
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["gtm_kit*"]
+
+# The package ships no runtime data files (the dashboard is generated as one inline HTML string).
+# Configs, input CSVs and out/ live in the host project, found via the cwd, --root or $GTM_KIT_ROOT.

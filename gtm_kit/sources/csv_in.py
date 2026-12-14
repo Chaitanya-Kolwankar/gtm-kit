@@ -17,3 +17,14 @@ def load(path: Path) -> tuple[list[tuple[str, str]], int]:
             raise ValueError(f"{path} needs a 'domain' column")
         key = next(h for h in reader.fieldnames if h.strip().lower() == "domain")
         return dedupe([rec.get(key) or "" for rec in reader])
+
+
+def raw_rows(path: Path) -> list[str]:
+    """The raw `domain` cell of every non-blank row, in file order (for showing duplicates). [] if unreadable."""
+    try:
+        with open(path, newline="", encoding="utf-8-sig") as f:
+            reader = csv.DictReader(f)
+            key = next((h for h in (reader.fieldnames or []) if h.strip().lower() == "domain"), None)
+            return [(rec.get(key) or "").strip() for rec in reader if key and (rec.get(key) or "").strip()]
+    except OSError:
+        return []

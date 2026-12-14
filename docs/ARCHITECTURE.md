@@ -40,7 +40,7 @@ flowchart LR
 4. **brief check**: each brief is checked against its source text; failures are marked "needs review", never blocking.
 5. **sinks**: enabled sinks run in dry-run or live mode.
 6. **metrics + console**: `metrics.json` and `console.html`; if outcomes exist, the signal report is written first
-   and shown in the Feedback tab.
+   and shown in the dashboard's Feedback view.
 
 The feedback arrow back into scoring is deliberately manual: the report suggests weights, a human edits the config.
 See [FEEDBACK.md](FEEDBACK.md).

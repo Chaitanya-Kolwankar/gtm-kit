@@ -7,9 +7,11 @@ import unittest
 from pathlib import Path
 
 from gtm_kit.core import db
-from gtm_kit.core.config import ROOT, load_client
+from gtm_kit.core.config import load_client
 from gtm_kit.feedback import outcomes, settings, signal_report
 from gtm_kit.score import rules
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def mem_conn():

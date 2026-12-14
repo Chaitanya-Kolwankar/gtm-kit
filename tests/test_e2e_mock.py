@@ -53,7 +53,7 @@ class E2ETests(unittest.TestCase):
             q = mock.patch.object(web, target, val)
             q.start()
             self.addCleanup(q.stop)
-        self.cfg = load_client("demo", data_root=Path(self.tmp.name))
+        self.cfg = load_client("demo", root=Path(__file__).resolve().parents[1], data_root=Path(self.tmp.name))
         self.cfg.data["input_csv"] = str(FIX / "accounts.csv")
 
     def test_batch_then_inbound_then_server(self):
@@ -133,7 +133,7 @@ class E2ETests(unittest.TestCase):
         self.assertTrue((out / "signal_report.md").exists() and (out / "signal_report.json").exists())
         refresh_console(self.cfg)
         page = (out / "console.html").read_text(encoding="utf-8")
-        self.assertIn("Feedback</button>", page)
+        self.assertIn('"feedback": true', page)
         self.assertIn("SIMULATED OUTCOMES", page)
         self.assertNotIn("http://", page.replace("http://127.0.0.1", ""))  # offline: no external resources
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -24,6 +25,16 @@ from gtm_kit.pipeline import run_batch
 
 log = logging.getLogger("server")
 _run_lock = threading.Lock()
+
+
+def _pick(body: dict, default_client: str) -> str:
+    """The client named in a request body: a plain config name only (never a file path over HTTP)."""
+    if not body.get("client"):
+        return default_client
+    name = str(body["client"])
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+        raise ValueError(f"invalid client name {name!r}")
+    return name
 
 
 def make_handler(default_client: str, allow_live: bool, root=None, data_root=None):
@@ -53,7 +64,7 @@ def make_handler(default_client: str, allow_live: bool, root=None, data_root=Non
 
         def _outcome(self, body: dict) -> None:
             """Log one outcome (a CRM deal-stage webhook or n8n can call this). 400 on a bad stage."""
-            cfg = load_client(body.get("client") or default_client, root=root, data_root=data_root)
+            cfg = load_client(_pick(body, default_client), root=root, data_root=data_root)
             conn = db.connect(cfg.db_path)
             try:
                 row = outcomes.log_outcome(conn, str(body.get("domain") or ""), str(body.get("stage") or ""),
@@ -77,7 +88,7 @@ def make_handler(default_client: str, allow_live: bool, root=None, data_root=Non
             path = self.path.rstrip("/")
             try:
                 if path == "/lead":
-                    res = process_lead(body.get("client") or default_client, body, dry_run=self._dry(body),
+                    res = process_lead(_pick(body, default_client), body, dry_run=self._dry(body),
                                        use_llm=bool(body.get("use_llm", True)), root=root, data_root=data_root)
                     return self._send(200, res)
                 if path == "/outcome":
@@ -87,7 +98,7 @@ def make_handler(default_client: str, allow_live: bool, root=None, data_root=Non
                         return self._send(409, {"error": "a batch run is already in progress"})
                     try:
                         limit = body.get("limit")
-                        res = run_batch(body.get("client") or default_client, dry_run=self._dry(body),
+                        res = run_batch(_pick(body, default_client), dry_run=self._dry(body),
                                         limit=int(limit) if limit else None,
                                         use_llm=bool(body.get("use_llm", True)), root=root, data_root=data_root)
                     finally:

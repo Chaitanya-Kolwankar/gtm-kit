@@ -10,7 +10,7 @@ signals produced meetings, adjust the weights, and check that AI output stays in
    (see [INTEGRATIONS.md](INTEGRATIONS.md)). Stages in order: `contacted < replied < meeting < opportunity < won`,
    plus the terminal negatives `lost` and `no_response`.
 2. **Run the report**: `run.py report --client demo`. It writes `out/<client>/signal_report.md` and `.json`
-   and refreshes the Feedback tab in the console. A batch run also writes it when outcomes exist.
+   and adds the Feedback view to the dashboard (hidden until outcomes exist). A batch run also writes it when outcomes exist.
 3. **Read the verdicts** per score reason, owner and score band (meeting rate and lift against the overall rate):
    - `scale` (lift >= 1.3): put more accounts through it.
    - `keep` (0.8 to 1.3): leave it.

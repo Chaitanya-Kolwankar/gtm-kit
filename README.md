@@ -7,7 +7,7 @@ best accounts, and hands the result to CSV, Clay, a sequencer, Slack and HubSpot
 inbound lead in seconds. It runs end to end with **zero API keys** (mock LLM, dry-run sinks), so a new build
 starts from something that already works.
 
-Python 3.11+. Dependencies: `requests`, `beautifulsoup4`, `python-dotenv`, `google-genai`. Everything else is
+Python 3.11+. Installable with pip (`gtm-kit` command and a small Python API). Dependencies: `requests`, `beautifulsoup4`, `python-dotenv`, `google-genai`. Everything else is
 stdlib (SQLite, `http.server`, `unittest`, JSON configs).
 
 ## What it covers
@@ -34,8 +34,16 @@ Checklist from [docs/GTM_RESEARCH.md](docs/GTM_RESEARCH.md) section 2 (M = must 
 | Feedback loop / outcomes | M | `feedback/outcomes.py`: log contacted > replied > meeting > opportunity > won (CLI, CSV, `POST /outcome`), score snapshot at contact |
 | Signal report + suggested weights | M | `feedback/signal_report.py`: lift per reason / owner / band, verdicts, suggested weights (never auto-applied), see [docs/FEEDBACK.md](docs/FEEDBACK.md) |
 | AI output checks | M | `research/brief_check.py`: briefs checked against their source text, "needs review" flag, prompt version stored |
-| Reporting | N | offline HTML console (incl. Feedback tab) |
+| Reporting | N | offline HTML dashboard (GTM Console, pitch and ops modes, Feedback view once outcomes exist) |
 | Deliverability, dashboards | N | not built; describe them |
+
+## Install
+
+```bash
+pip install git+https://github.com/Chaitanya-Kolwankar/gtm-kit      # gives you the `gtm-kit` command
+# or, from a clone:  pip install .   (editable: pip install -e .)
+gtm-kit --help
+```
 
 ## Quickstart (no keys)
 
@@ -63,8 +71,73 @@ venv/bin/python run.py report --client demo [--apply]                     # lift
 venv/bin/python run.py check-briefs --client demo [--no-llm]              # brief vs source text
 ```
 
+Everything below also works as `gtm-kit <command>` once installed (`python run.py` is a shim for it).
 Options: `--limit N`, `--no-llm` (template why-now, no briefs), `--dry-run` (default) or `--live`.
 Serve the API: `venv/bin/python run.py serve --client demo` (binds 127.0.0.1, port from `PORT`, default 8787).
+
+## Use it as an engine in your own project
+
+gtm-kit holds no client data. A host project `pip install`s it and keeps its own config, CSV and outputs:
+
+```
+my-gtm-project/
+  configs/acme.json        copy of gtm-kit's configs/template.json, filled in
+  data/acme_accounts.csv   a CSV with a `domain` column (input_csv in the config points here)
+  .env                     optional keys (LLM_PROVIDER, GEMINI_API_KEY, SLACK_WEBHOOK_URL, ...)
+  out/acme/                generated: console.html, call list CSV, briefs, metrics.json, payloads/
+  data/acme.db             generated: the SQLite account table
+```
+
+```bash
+cd my-gtm-project
+gtm-kit batch --client acme                  # dry-run, writes out/acme/console.html
+gtm-kit batch --client acme --live           # really POST to Slack / the CRM (needs keys)
+gtm-kit --root /path/to/my-gtm-project batch --client acme     # from any folder
+```
+
+The project root is the current directory, `--root PATH`, or the `GTM_KIT_ROOT` environment variable (in that
+order of precedence: `--root`, `GTM_KIT_ROOT`, cwd). Configs, CSV paths, `.env`, `data/` and `out/` are all resolved
+against it, never against the installed package. `--client` takes a name (`<root>/configs/<name>.json`) or a path
+to a JSON file.
+
+Python API:
+
+```python
+from gtm_kit import load_config, run_batch
+
+cfg = load_config("acme")                 # a client name, or a path to a JSON file; root= overrides the project root
+metrics = run_batch(cfg, dry_run=True)    # limit=N, use_llm=False are optional; returns the metrics dict
+print(metrics["console"])                 # path of out/acme/console.html
+```
+
+`run_batch(client, dry_run=True, limit=None, use_llm=True, root=None, data_root=None)` accepts a name, a path or a
+loaded config. Other entry points (`gtm_kit.inbound.triage.process_lead`, `gtm_kit.feedback`) take the same config.
+
+## Dashboard (GTM Console)
+
+`out/<client>/console.html` is one self-contained file: no network requests, opens from `file://` or over http,
+all data embedded as escaped JSON. Views (keys 1 to 6):
+
+| Key | View | What it shows |
+|---|---|---|
+| 1 | Context | the client's problems (their words), the spec, next steps |
+| 2 | Setup | input list with duplicates highlighted, scoring rules and points, enrichment order, outputs and their mode (file, dry-run, live, skipped), routing |
+| 3 | Run | animated replay of the real run: rows in, duplicates out, per-account fetch (failures included), careers hiring-signal check, scoring, briefs and their check result |
+| 4 | Call list | ranked accounts with owner, hiring signal, brief check status; filters for owner, hiring signal, industry and market; sortable columns; click a row for reasons and the brief |
+| 5 | Briefs | one card per brief with its check status and issues, and a Copy email button |
+| 6 | Feedback | only when outcomes exist: funnel, per-reason verdicts, suggested weights, a SIMULATED banner for fake data |
+
+Space plays the run, N toggles speaker notes (generated from the run's data), H hides the key hint, Esc closes the
+side drawer. All copy comes from the config: `story.problems`, `story.spec`, `story.next_steps`, `story.intro`,
+`story.signoff`, `seller.name`, `console.title/subtitle`; the rules table is derived from the scoring config.
+
+`dashboard.mode` in the config picks the audience:
+
+- `pitch` (default): clean and customer-facing. No file paths, timings, run duration or seconds per account, no
+  provider or model names except a small `AI: <provider>` pill. Ops data is left out of the embedded JSON, not just hidden.
+- `ops`: adds file paths, stage timings, per-source enrichment fills, raw reason strings, sink details and the model name.
+
+Run duration and seconds per account always stay in `metrics.json`.
 
 ## Going live
 
@@ -83,7 +156,8 @@ record the Loom. Design notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 ## Layout
 
 ```
-run.py                     CLI: batch | inbound | serve | outcome | outcomes-import | simulate-outcomes | report | check-briefs
+run.py                     shim for gtm_kit/cli.py (same as the `gtm-kit` command)
+pyproject.toml             packaging: `pip install .`, console script `gtm-kit`
 configs/                   <client>.json (demo.json working example, template.json documented)
 data/                      input CSVs (demo_accounts.csv); SQLite files are git-ignored
 gtm_kit/
@@ -95,7 +169,8 @@ gtm_kit/
   feedback/                outcomes, signal_report, commands, settings
   sinks/                   call_list_csv, clay_csv, sequencer_csv, slack, crm_hubspot
   inbound/                 triage, server
-  reporting/               metrics, console
+  cli.py                   gtm-kit command: batch | inbound | serve | outcome | outcomes-import | simulate-outcomes | report | check-briefs
+  reporting/               metrics, console (dashboard), console_assets (its HTML/CSS/JS)
   pipeline.py              run_batch: the stages in order
 tests/                     unittest + fixture HTML (offline)
 docs/                      GTM_RESEARCH, ARCHITECTURE, NEW_BUILD, INTEGRATIONS, FEEDBACK
